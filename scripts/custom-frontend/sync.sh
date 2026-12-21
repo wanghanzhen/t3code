@@ -53,6 +53,7 @@ if [ -f "$MARKER" ] && [ "$(cat "$MARKER" 2>/dev/null)" = "$TAG" ]; then
   exit 0
 fi
 log "installed app version $VERSION, syncing to $TAG"
+notify "检测到新版本 $VERSION，开始同步"
 
 CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)
 if [ "$CURRENT_BRANCH" != "$BRANCH" ]; then
