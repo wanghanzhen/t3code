@@ -19,7 +19,7 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
@@ -274,6 +274,10 @@ export function SidebarThreadGroup(props: {
   const [destinations, setDestinations] = useState<readonly ThreadGroupDestination[]>([]);
   const { environmentId } = members[0]!;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [newDestinations, setNewDestinations] = useState<readonly ThreadGroupDestination[]>([]);
+  const newThreadButtonRef = useRef<HTMLButtonElement | null>(null);
+  const actionsOpen = menuOpen || newMenuOpen;
   // Right click opens the menu at the pointer; the ⋯ button opens it under the button.
   const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null);
   // Read when the menu opens and advanced only at the edges of a member's
@@ -391,8 +395,9 @@ export function SidebarThreadGroup(props: {
         aria-expanded={!collapsed}
         onClick={props.onToggle}
         className={cn(
-          // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
-          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          // The count ends where the rows' status icons end. Showing both action buttons clears space for them.
+          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-2.5 not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:pe-14 not-any-pointer-coarse:group-any-hover/thread-group:pe-14 any-pointer-coarse:pe-16 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          actionsOpen && "not-any-pointer-coarse:pe-14",
           active
             ? "text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
@@ -417,7 +422,7 @@ export function SidebarThreadGroup(props: {
           }
           label={group.name}
           align="start"
-          disabled={cutOffName !== group.name || isDragging || menuOpen}
+          disabled={cutOffName !== group.name || isDragging || actionsOpen}
         >
           {group.name}
         </SharedTooltipTrigger>
@@ -436,8 +441,8 @@ export function SidebarThreadGroup(props: {
         ) : null}
         <span
           className={cn(
-            "flex min-w-3 justify-center text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:opacity-0 not-any-pointer-coarse:group-any-hover/thread-group:opacity-0",
-            menuOpen && "not-any-pointer-coarse:opacity-0",
+            "flex min-w-3 justify-center text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:hidden not-any-pointer-coarse:group-any-hover/thread-group:hidden any-pointer-coarse:hidden",
+            actionsOpen && "not-any-pointer-coarse:hidden",
           )}
         >
           {status ? (
@@ -466,13 +471,40 @@ export function SidebarThreadGroup(props: {
           setMenuOpen(open);
         }}
       >
-        {/* Sits over the count, which hides while this shows. The open menu takes the hover. */}
+        {/* Sits over the count, which hides while this shows. An open menu keeps the row actions visible. */}
         <span
           className={cn(
-            "absolute top-1 right-0.5 bottom-0 flex items-center opacity-0 group-any-hover/thread-group:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1",
-            menuOpen && "opacity-100",
+            "absolute top-1 right-0.5 bottom-0 flex items-center gap-0.5 opacity-0 group-any-hover/thread-group:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1",
+            actionsOpen && "opacity-100",
           )}
         >
+          <SharedTooltipTrigger
+            render={
+              <Button
+                ref={newThreadButtonRef}
+                data-sidebar-action-for={id}
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={gt`New thread in group`}
+                onClick={() => {
+                  const next = props.newThreadDestinations();
+                  if (next.length === 1) {
+                    const [destination] = next;
+                    if (destination) props.onNewThread(destination.projectRef);
+                    return;
+                  }
+                  if (next.length > 1) {
+                    setNewDestinations(next);
+                    setNewMenuOpen(true);
+                  }
+                }}
+              />
+            }
+            label={gt`New thread in group`}
+            disabled={newMenuOpen}
+          >
+            <SquarePenIcon aria-hidden />
+          </SharedTooltipTrigger>
           <MenuTrigger
             render={
               <Button
@@ -594,6 +626,26 @@ export function SidebarThreadGroup(props: {
             <UngroupIcon />
             <T>Ungroup threads</T>
           </MenuItem>
+        </MenuPopup>
+      </Menu>
+      <Menu open={newMenuOpen} onOpenChange={setNewMenuOpen}>
+        <MenuPopup
+          align="end"
+          sideOffset={4}
+          anchor={{
+            getBoundingClientRect: () =>
+              newThreadButtonRef.current?.getBoundingClientRect() ?? new DOMRect(),
+          }}
+        >
+          {newDestinations.map(({ projectRef, projectLabel, environmentLabel }) => (
+            <MenuItem
+              key={`${projectRef.environmentId}:${projectRef.projectId}`}
+              onClick={() => props.onNewThread(projectRef)}
+            >
+              {projectLabel}
+              {environmentLabel ? <MenuItemDetail>{environmentLabel}</MenuItemDetail> : null}
+            </MenuItem>
+          ))}
         </MenuPopup>
       </Menu>
     </li>
