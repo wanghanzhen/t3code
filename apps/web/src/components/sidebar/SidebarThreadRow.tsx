@@ -304,7 +304,6 @@ export function SidebarProviderStack(props: {
       showBadge={showInstanceBadge}
       badgeText={currentEntry.initials}
       size="compact"
-      iconClassName="opacity-60"
     />
   );
   if (stack.length === 1) {
@@ -320,12 +319,12 @@ export function SidebarProviderStack(props: {
             key={instanceId}
             // The next icon overlaps this one. The mask cuts a circle around that icon's whole box
             // out of it, in rem so the cut follows the interface font size.
-            className="-mr-1.5 [mask-image:radial-gradient(circle_at_0.78125rem_50%,transparent_0.5625rem,black_0.59375rem)]"
+            className="-mr-1 [mask-image:radial-gradient(circle_at_0.9375rem_50%,transparent_0.5rem,black_0.53125rem)]"
             driverKind={entry.driverKind}
             displayName={entry.displayName}
             acpRegistryAgentId={entry.acpRegistryAgentId}
             acpRegistryIconUrl={entry.acpRegistryIconUrl}
-            iconClassName="size-3 opacity-35 grayscale"
+            iconClassName="size-3"
           />
         );
       })}
@@ -1260,6 +1259,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       isSelected,
     });
   const isWokeStatus = topStatus?.icon === "woke";
+  // 只淡化行内内容而不是整张卡片，让右侧状态和 provider 图标保持不透明。
+  const recedingOpacityClassName =
+    shouldRecede && (status === "preparing" || status === "working") && !props.sortable?.isDragging
+      ? "opacity-70 transition-opacity group-hover/sidebar-row:opacity-100 group-focus-within/sidebar-row:opacity-100 motion-reduce:transition-none"
+      : undefined;
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
     effectiveEnvMode: thread.worktreePath === null ? "local" : "worktree",
@@ -1465,9 +1469,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           : shouldRecede
             ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
             : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
-    shouldRecede &&
-      (status === "preparing" || status === "working") &&
-      "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
     isFileDragOver && "ring-1 ring-inset ring-primary/70",
     isFileDragOver && !props.isActive && !isSelected && "bg-sidebar-row-hover",
     thread.captain &&
@@ -1558,6 +1559,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
       className={cn(
         "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
+        recedingOpacityClassName,
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
         // A wrapped title keeps one weight: a heavier selected one can take a second line.
         shouldRecede || titleWraps ? "font-normal" : "font-medium",
@@ -1644,11 +1646,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       />
     ) : null;
   const terminalStatusIcon = (
-    <ThreadTerminalStatusButton
-      threadRef={threadRef}
-      terminalIds={runningTerminalIds}
-      onThreadActivate={onThreadActivate}
-    />
+    <span className={cn("inline-flex shrink-0 items-center", recedingOpacityClassName)}>
+      <ThreadTerminalStatusButton
+        threadRef={threadRef}
+        terminalIds={runningTerminalIds}
+        onThreadActivate={onThreadActivate}
+      />
+    </span>
   );
   const draftIndicator = hasUnsentDraft ? (
     <SharedTooltipTrigger
@@ -1657,7 +1661,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           role="img"
           aria-label={gt`Unsent draft`}
           data-testid={`sidebar-draft-indicator-${thread.id}`}
-          className="inline-flex shrink-0 items-center"
+          className={cn("inline-flex shrink-0 items-center", recedingOpacityClassName)}
         />
       }
       label={
@@ -1725,6 +1729,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       fallbackProjects={projectIconFallbacks}
       className={cn(
         "size-4 shrink-0",
+        recedingOpacityClassName,
         variant === "outline" &&
           variantAction === "unsettle" &&
           `transition-opacity ${DIMMED_PROJECT_ICON_CLASS_NAME}`,
@@ -1738,7 +1743,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             role="img"
             aria-label={props.environmentLabel}
-            className="inline-flex shrink-0 items-center"
+            className={cn("inline-flex shrink-0 items-center", recedingOpacityClassName)}
           />
         }
         side="top"
@@ -1759,7 +1764,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         <span
           role="img"
           aria-label={checkoutThread.branch}
-          className="inline-flex shrink-0 items-center"
+          className={cn("inline-flex shrink-0 items-center", recedingOpacityClassName)}
         />
       }
       side="top"
@@ -1801,7 +1806,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             role="img"
             aria-label={captainCountsLabel}
-            className="inline-flex shrink-0 items-center gap-1 text-secondary-label text-xs tabular-nums"
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1 text-secondary-label text-xs tabular-nums",
+              recedingOpacityClassName,
+            )}
           />
         }
         side="top"
@@ -1847,6 +1855,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             className={cn(
               "truncate font-normal text-secondary-label text-xs",
+              recedingOpacityClassName,
               sidebarRowItemFlexClassName(token, titleStretches),
             )}
             dir={textDirection(props.projectDisplayName)}
@@ -1862,6 +1871,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             className={cn(
               "flex items-center gap-1.5 text-secondary-label text-xs",
+              recedingOpacityClassName,
               sidebarRowItemFlexClassName(token, titleStretches),
             )}
           >
@@ -1879,6 +1889,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             className={cn(
               "flex items-center gap-1.5 text-secondary-label text-xs",
+              recedingOpacityClassName,
               sidebarRowItemFlexClassName(token, titleStretches),
             )}
           >
@@ -2190,6 +2201,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               <span
                 className={cn(
                   "flex shrink-0 items-center transition-opacity",
+                  recedingOpacityClassName,
                   (!props.isActive || variantAction === "unsettle") &&
                     DIMMED_PROJECT_ICON_CLASS_NAME,
                 )}
