@@ -58,7 +58,7 @@ function useCitationSourceLinkProps(citation: AssistantCitation) {
 }
 
 // Send is optional and both labels are translated. Measure Save before placing it under the click.
-function saveOffset(popup: HTMLElement | null) {
+export function saveOffset(popup: HTMLElement | null) {
   const save = popup?.querySelector("[data-citation-save]");
   if (!popup || !save) return null;
   const button = save.getBoundingClientRect();
@@ -70,7 +70,11 @@ function saveOffset(popup: HTMLElement | null) {
 }
 
 /** Where the comment popup attaches; its in-view check must use the same rect. */
-function resolveCommentAnchorRect({ source, range, clickedAt }: AssistantCitationSourceAnchor) {
+export function resolveCommentAnchorRect({
+  source,
+  range,
+  clickedAt,
+}: AssistantCitationSourceAnchor) {
   const bounds = source.getBoundingClientRect();
   if (clickedAt) {
     return new DOMRect(bounds.left + clickedAt.x, bounds.top + clickedAt.y, 0, 0);
