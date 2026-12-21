@@ -34,6 +34,7 @@ import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { AssistantSelectionMenu } from "./AssistantSelectionMenu";
 import { usePortalContainer } from "../ui/portal-container";
+import { AssistantPendingCitationComment } from "./AssistantPendingCitationComment";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 
 export function AssistantSelectionToolbar({
@@ -48,7 +49,7 @@ export function AssistantSelectionToolbar({
   viewport: HTMLElement | null;
   isWorking: boolean;
   threadRef: ScopedThreadRef;
-  onCite?: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
+  onCite?: (citation: AssistantCitation, options?: { readonly send?: boolean }) => boolean;
   getShortcutContext?: ((target?: EventTarget | null) => ShortcutMatchContext) | undefined;
   /** Starts a side chat whose unsent draft cites the selection; false keeps the selection. */
   onAskInSideChat?: (citation: AssistantCitation) => boolean;
@@ -65,6 +66,10 @@ export function AssistantSelectionToolbar({
       "bounds" | "selection" | "anchorLeft" | "releaseX" | "touchClearance"
     >;
     sourceAnchor: AssistantCitationSourceAnchor & { range: Range };
+  } | null>(null);
+  const [pendingCitation, setPendingCitation] = useState<{
+    citation: AssistantCitation;
+    sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const citeButtonRef = useRef<HTMLButtonElement>(null);
@@ -237,43 +242,60 @@ export function AssistantSelectionToolbar({
     };
   }, [hiddenThread, threadRef, view, viewport]);
 
-  if (!selection) return null;
-  const tooLong = selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
+  if (!selection && !pendingCitation) return null;
+  const tooLong =
+    selection !== null && selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
   const dismiss = () => {
     actionsRef.current?.cancel();
     setSelection(null);
   };
   const cite = (event: MouseEvent<HTMLButtonElement>) => {
-    if (tooLong || !onCite?.(selection.citation, withCiteClick(selection.sourceAnchor, event)))
-      return false;
+    if (!selection || tooLong || !onCite) return false;
+    const sourceAnchor = withCiteClick(selection.sourceAnchor, event);
     view.getSelection()?.removeAllRanges();
+    setPendingCitation({ citation: selection.citation, sourceAnchor });
     dismiss();
     return true;
   };
   const askInSideChat = () => {
-    if (tooLong || !onAskInSideChat?.(selection.citation)) return;
+    if (!selection || tooLong || !onAskInSideChat?.(selection.citation)) return;
     view.getSelection()?.removeAllRanges();
     dismiss();
   };
-  const { messageId } = selection.citation;
-  const readable = readFromHere?.canRead(messageId) === true;
+  const messageId = selection?.citation.messageId;
+  const readable = messageId !== undefined && readFromHere?.canRead(messageId) === true;
   const read = () => {
+    if (!selection || messageId === undefined) return;
     const { range } = selection.sourceAnchor;
     readFromHere?.read(messageId, range.startContainer, range.startOffset);
     view.getSelection()?.removeAllRanges();
     dismiss();
   };
-  if (!onCite && !onAskInSideChat && !readable) return null;
+  const showToolbar = selection !== null && (!!onCite || !!onAskInSideChat || readable);
+  if (!showToolbar && !pendingCitation) return null;
   return createPortal(
-    <AssistantSelectionMenu
-      ref={toolbarRef}
-      citeButtonRef={citeButtonRef}
-      tooLong={tooLong}
-      onCite={onCite && cite}
-      onAskInSideChat={onAskInSideChat && askInSideChat}
-      onRead={readable ? read : undefined}
-      dismiss={dismiss}
-    />,
+    <>
+      {showToolbar ? (
+        <AssistantSelectionMenu
+          ref={toolbarRef}
+          citeButtonRef={citeButtonRef}
+          tooLong={tooLong}
+          onCite={onCite && cite}
+          onAskInSideChat={onAskInSideChat && askInSideChat}
+          onRead={readable ? read : undefined}
+          dismiss={dismiss}
+        />
+      ) : null}
+      {pendingCitation && onCite ? (
+        <AssistantPendingCitationComment
+          citation={pendingCitation.citation}
+          sourceAnchor={pendingCitation.sourceAnchor}
+          onSave={(citation) => onCite(citation)}
+          onSaveAndSend={(citation) => onCite(citation, { send: true })}
+          onCancel={() => setPendingCitation(null)}
+        />
+      ) : null}
+    </>,
     portalContainer ?? document.body,
   );
 }
