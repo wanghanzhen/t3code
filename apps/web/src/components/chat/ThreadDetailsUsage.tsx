@@ -48,10 +48,14 @@ import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
+  formatCacheHitRate,
+  formatTokensPerSecond,
   nextPoolReset,
   poolSources,
+  resolveThreadCacheStats,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
+  type ThreadTurnStats,
 } from "./ThreadDetailsUsage.logic";
 
 const LegacyCollapsedLimitGroups = Schema.Array(Schema.String);
@@ -72,6 +76,7 @@ export interface ThreadDetailsUsageInput {
   readonly model: string | null;
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
+  readonly turnStats?: ThreadTurnStats | null;
 }
 
 export type UsageTone = "error" | "warning" | null;
@@ -346,7 +351,13 @@ function UsageAccessRow({
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+export function ThreadDetailsContext({
+  usage,
+  turnStats = null,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly turnStats?: ThreadTurnStats | null;
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -384,6 +395,12 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
         })`Compacts at ${{ tokens: formatContextWindowTokens(threshold, locale) }}`
       : null,
   ].filter((detail) => detail !== null);
+  const cacheStats = resolveThreadCacheStats(turnStats, usage);
+  const tokensPerSecond = turnStats?.tokensPerSecond ?? null;
+  const turnOutputTokens = turnStats?.outputTokens ?? null;
+  const decodeMs = turnStats?.durationMs ?? null;
+  const speedValue =
+    tokensPerSecond === null ? null : gt`${{ rate: formatTokensPerSecond(tokensPerSecond) }} tok/s`;
   return (
     <ThreadDetailsSection
       headingId="thread-details-context-heading"
@@ -437,6 +454,42 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
             </>
           }
         />
+        {speedValue !== null && turnOutputTokens !== null && decodeMs !== null ? (
+          <UsageRow
+            label={gt`TPS`}
+            fill={null}
+            tone={null}
+            value={speedValue}
+            tooltip={
+              <>
+                <span className="text-foreground">
+                  {gt`Tokens per second (TPS): ${{ rate: speedValue }}`}
+                </span>
+                <span className="text-muted-foreground">
+                  {gt`Last turn: ${{ tokens: turnOutputTokens.toLocaleString(locale) }} output tokens over ${{ seconds: (decodeMs / 1000).toFixed(1) }}s decode time`}
+                </span>
+              </>
+            }
+          />
+        ) : null}
+        {cacheStats.hitRate !== null &&
+        cacheStats.inputTokens !== null &&
+        cacheStats.cachedInputTokens !== null ? (
+          <UsageRow
+            label={gt`Cache hit`}
+            fill={null}
+            tone={null}
+            value={formatCacheHitRate(cacheStats.hitRate, locale)}
+            tooltip={
+              <>
+                <span className="text-foreground">{gt`Cache hit`}</span>
+                <span className="text-muted-foreground">
+                  {gt`Input: ${{ tokens: cacheStats.inputTokens.toLocaleString(locale) }}, ${{ cached: cacheStats.cachedInputTokens.toLocaleString(locale) }} cached`}
+                </span>
+              </>
+            }
+          />
+        ) : null}
       </div>
     </ThreadDetailsSection>
   );
