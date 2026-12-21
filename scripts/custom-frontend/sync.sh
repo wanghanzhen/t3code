@@ -13,7 +13,7 @@ MARKER="$STATE_DIR/last-built-tag"
 LOG="$STATE_DIR/sync.log"
 DEP_FILES=(pnpm-lock.yaml package.json apps/web/package.json packages/shared/package.json)
 
-export PATH="$HOME/.local/share/vite-plus/bin:$HOME/.nvm/versions/node/v22.22.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+export PATH="$HOME/.vite-plus/bin:$HOME/.local/share/vite-plus/bin:$HOME/.nvm/versions/node/v22.22.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
 mkdir -p "$STATE_DIR"
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
@@ -68,8 +68,9 @@ if [ -n "$(git status --porcelain=v1 --untracked-files=no)" ]; then
 fi
 
 if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then
-  if ! git fetch origin "refs/tags/$TAG:refs/tags/$TAG" >/dev/null 2>&1; then
-    log "tag $TAG not available on origin yet"
+  if ! git fetch origin "refs/tags/$TAG:refs/tags/$TAG" >/dev/null 2>&1 \
+    && ! (git remote get-url upstream >/dev/null 2>&1 && git fetch upstream "refs/tags/$TAG:refs/tags/$TAG" >/dev/null 2>&1); then
+    log "tag $TAG not available yet"
     notify "未找到标签 $TAG，稍后重试"
     exit 0
   fi
