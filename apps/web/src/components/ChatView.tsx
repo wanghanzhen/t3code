@@ -463,6 +463,7 @@ import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/Compos
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
+import { selectLatestProviderTurnStats } from "./chat/ThreadDetailsUsage.logic";
 import {
   deriveLatestContextWindowSnapshot,
   hasDismissedResumeCompaction,
@@ -1892,6 +1893,10 @@ export default function ChatView(props: ChatViewProps) {
     serverCompactionRows,
     activeThreadLiveTokenUsage,
     activeProviderThread,
+  );
+  const activeTurnStats = useThreadStructureValue(
+    routeThreadDetailRef,
+    selectLatestProviderTurnStats,
   );
   const shellBackgroundTasks = shellPendingBackgroundTasks(serverThreadShell);
   const projectedBackgroundTasks = useThreadStructureValue(
@@ -5122,6 +5127,7 @@ export default function ChatView(props: ChatViewProps) {
                       model: activeUsageModel,
                       sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                       contextWindow: contextWindowIsSelectedProviders ? activeContextWindow : null,
+                      turnStats: contextWindowIsSelectedProviders ? activeTurnStats : null,
                     }}
                     taskList={detailsTaskList}
                   />
