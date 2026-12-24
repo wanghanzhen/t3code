@@ -77,7 +77,48 @@ if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then
   fi
 fi
 
+# 先拉取其他电脑推到远端的自定义提交，复用它们已经解决过的冲突。
+sync_remote_branch() {
+  local remotes=()
+  local configured remote sha
+  configured=$(git config "branch.$BRANCH.remote" 2>/dev/null || true)
+  if [ -n "$configured" ] && [ "$configured" != "." ]; then
+    remotes+=("$configured")
+  fi
+  for remote in fork origin; do
+    if [ "$remote" != "$configured" ]; then
+      remotes+=("$remote")
+    fi
+  done
+  for remote in "${remotes[@]}"; do
+    git remote get-url "$remote" >/dev/null 2>&1 || continue
+    if ! git fetch -q "$remote" "$BRANCH" >/dev/null 2>&1; then
+      continue
+    fi
+    sha=$(git rev-parse -q --verify FETCH_HEAD 2>/dev/null || true)
+    [ -n "$sha" ] || continue
+    if git merge-base --is-ancestor "$sha" HEAD; then
+      log "custom branch already includes $remote/$BRANCH ($(git rev-parse --short "$sha"))"
+      return 0
+    fi
+    log "syncing custom branch from $remote/$BRANCH ($(git rev-parse --short "$sha"))"
+    if ! git rebase --empty=drop -q "$sha"; then
+      log "rebase onto $remote/$BRANCH failed"
+      return 1
+    fi
+    return 0
+  done
+  log "no fetchable $BRANCH remote; continuing with local branch"
+  return 0
+}
+
 OLD_HEAD=$(git rev-parse HEAD)
+if ! sync_remote_branch; then
+  log "syncing remote custom branch failed; restoring $OLD_HEAD"
+  git rebase --abort >/dev/null 2>&1 || git reset --hard -q "$OLD_HEAD"
+  notify "同步中止：本地提交与远端 $BRANCH 冲突，已回滚"
+  exit 1
+fi
 if ! git merge-base --is-ancestor "$TAG" HEAD; then
   if ! git rebase -q "$TAG"; then
     log "rebase onto $TAG failed; aborting"
