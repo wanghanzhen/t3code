@@ -18,10 +18,11 @@ bash scripts/custom-frontend/install.sh
 
 当 App 升级到新的 nightly 版本时，`sync.sh` 会：
 
-1. 从 `origin` 拉取对应的 `v<version>` tag；
-2. 把 `custom-frontend` 分支 rebase 到该 tag 上（遇到冲突或工作区不干净时会中止并通知）；
-3. 如果 lockfile 有变化，重新安装依赖；
-4. 重新构建 `apps/web`，构建失败会恢复到原来的分支状态。
+1. 先从远端（tracking remote / `fork` / `origin`）同步 `custom-frontend`，复用其他电脑已经解决过的冲突；
+2. 从 `origin` 拉取对应的 `v<version>` tag；
+3. 把 `custom-frontend` 分支 rebase 到该 tag 上（遇到冲突或工作区不干净时会中止并通知）；
+4. 如果 lockfile 有变化，重新安装依赖；
+5. 重新构建 `apps/web`，构建失败会恢复到原来的分支状态。
 
 脚本不会自动推送，改动后请手动把 `custom-frontend` 推送到你的 fork。
 
