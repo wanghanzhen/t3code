@@ -10,6 +10,7 @@ BRANCH="${T3_CUSTOM_FRONTEND_BRANCH:-custom-frontend}"
 STATE_DIR="${T3_CUSTOM_FRONTEND_STATE_DIR:-$HOME/.t3-custom-frontend}"
 LOCK_DIR="$STATE_DIR/lock"
 MARKER="$STATE_DIR/last-built-tag"
+FAILURE_MARKER="$STATE_DIR/last-alerted-failure"
 LOG="$STATE_DIR/sync.log"
 DEP_FILES=(pnpm-lock.yaml package.json apps/web/package.json packages/shared/package.json)
 
@@ -31,6 +32,21 @@ notify() {
   /usr/bin/osascript -e "display notification \"$1\" with title \"T3 Custom Frontend\"" >/dev/null 2>&1 || true
 }
 
+# 更新完成或失败时弹出必须点击确认的模态框，避免错过系统通知（不加声音）。
+alert() {
+  /usr/bin/osascript -e "display alert \"T3 Custom Frontend\" message \"$1\" as informational" >/dev/null 2>&1 || true
+}
+
+# 同一版本的失败只弹一次模态框，后续重试退回普通通知，避免每 5 分钟反复打断。
+fail() {
+  if [ "$(cat "$FAILURE_MARKER" 2>/dev/null || true)" = "$TAG" ]; then
+    notify "$1"
+  else
+    printf '%s\n' "$TAG" >"$FAILURE_MARKER"
+    alert "$1"
+  fi
+}
+
 INFO_PLIST="$APP/Contents/Info.plist"
 if [ ! -f "$INFO_PLIST" ]; then
   log "app not found at $INFO_PLIST"
@@ -45,7 +61,7 @@ TAG="v$VERSION"
 
 cd "$REPO" || {
   log "repo missing: $REPO"
-  notify "仓库不存在"
+  fail "仓库不存在"
   exit 1
 }
 
@@ -58,13 +74,13 @@ notify "检测到新版本 $VERSION，开始同步"
 CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)
 if [ "$CURRENT_BRANCH" != "$BRANCH" ]; then
   log "aborting: expected branch $BRANCH, found $CURRENT_BRANCH"
-  notify "同步中止：当前分支不是 $BRANCH"
+  fail "同步中止：当前分支不是 $BRANCH"
   exit 1
 fi
 
 if [ -n "$(git status --porcelain=v1 --untracked-files=no)" ]; then
   log "aborting: working tree has uncommitted changes"
-  notify "同步中止：工作区有未提交改动"
+  fail "同步中止：工作区有未提交改动"
   exit 1
 fi
 
@@ -116,14 +132,14 @@ OLD_HEAD=$(git rev-parse HEAD)
 if ! sync_remote_branch; then
   log "syncing remote custom branch failed; restoring $OLD_HEAD"
   git rebase --abort >/dev/null 2>&1 || git reset --hard -q "$OLD_HEAD"
-  notify "同步中止：本地提交与远端 $BRANCH 冲突，已回滚"
+  fail "同步中止：本地提交与远端 $BRANCH 冲突，已回滚"
   exit 1
 fi
 if ! git merge-base --is-ancestor "$TAG" HEAD; then
   if ! git rebase -q "$TAG"; then
     log "rebase onto $TAG failed; aborting"
     git rebase --abort >/dev/null 2>&1 || git reset --hard -q "$OLD_HEAD"
-    notify "同步中止：自定义改动与 $TAG 冲突，已回滚"
+    fail "同步中止：自定义改动与 $TAG 冲突，已回滚"
     exit 1
   fi
 fi
@@ -134,7 +150,7 @@ if [ ! -d "$REPO/node_modules" ] || ! git diff --quiet "$OLD_HEAD" "$NEW_HEAD" -
   if ! vp i --frozen-lockfile >"$STATE_DIR/install.log" 2>&1; then
     log "vp i failed"
     git reset --hard -q "$OLD_HEAD"
-    notify "同步失败：依赖安装失败"
+    fail "同步失败：依赖安装失败"
     exit 1
   fi
 fi
@@ -143,10 +159,11 @@ log "building apps/web"
 if ! (cd "$REPO/apps/web" && vp build >"$STATE_DIR/build.log" 2>&1); then
   log "vp build failed; restoring $OLD_HEAD"
   git reset --hard -q "$OLD_HEAD"
-  notify "同步失败：前端构建失败，已恢复原版本"
+  fail "同步失败：前端构建失败，已恢复原版本"
   exit 1
 fi
 
 printf '%s\n' "$TAG" >"$MARKER"
+rm -f "$FAILURE_MARKER"
 log "synced and built $TAG"
 notify "已同步到 $VERSION"
