@@ -6,7 +6,7 @@ import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
-import { projectIconTintClassName } from "../../projectIconColors";
+import { projectIconColorClassName, projectIconTintClassName } from "../../projectIconColors";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
@@ -52,6 +52,7 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
+  InboxIcon,
   PinIcon,
   PinOffIcon,
   SquarePenIcon,
@@ -1581,6 +1582,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       )}
     />
   ) : null;
+  const noProjectIcon = (
+    <InboxIcon
+      aria-hidden
+      className={cn("size-4 shrink-0", projectIconColorClassName("gray"), recedingOpacityClassName)}
+    />
+  );
   const compactEnvironment =
     props.environmentLabel === null ? null : (
       <SharedTooltipTrigger
@@ -2376,6 +2383,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 )}
               >
                 {draftIndicator}
+                {noProjectIcon}
                 {pinIndicator}
                 {hostPressureIcon}
                 {titleLineItems}
