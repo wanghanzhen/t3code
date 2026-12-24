@@ -17,13 +17,21 @@ import { ProjectMonogram } from "./ProjectMonogram";
 import { observeIntersection } from "~/lib/observeIntersection";
 import { cn } from "~/lib/utils";
 
+// 与移动端对齐：message-square-dashed 在移动端显示为 text.bubble 气泡图标。
+const LUCIDE_PROJECT_ICON_ALIASES: Readonly<Record<string, string>> = {
+  "message-square-dashed": "message-square-text",
+};
+
 // All lucide icons load as one chunk, only once a project uses a lucide override.
 const LucideProjectIcon = lazy(() =>
   import("../lib/lucideIconByName").then(({ lucideIconByName }) => ({
     default: function LucideProjectIcon(props: { name: string; className: string }) {
-      return createElement(lucideIconByName(props.name) ?? FolderCodeIcon, {
-        className: props.className,
-      });
+      return createElement(
+        lucideIconByName(LUCIDE_PROJECT_ICON_ALIASES[props.name] ?? props.name) ?? FolderCodeIcon,
+        {
+          className: props.className,
+        },
+      );
     },
   })),
 );
