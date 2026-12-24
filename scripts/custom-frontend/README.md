@@ -24,6 +24,8 @@ bash scripts/custom-frontend/install.sh
 4. 如果 lockfile 有变化，重新安装依赖；
 5. 重新构建 `apps/web`，构建失败会恢复到原来的分支状态。
 
+同步成功时发送普通系统通知；失败或中止时会弹出必须点击确认的系统模态弹窗（无声音），避免错过通知。同一版本的失败只在首次弹窗，后续重试退回普通通知。
+
 脚本不会自动推送，改动后请手动把 `custom-frontend` 推送到你的 fork。
 
 可用环境变量覆盖默认配置：`T3_CUSTOM_FRONTEND_APP`、`T3_CUSTOM_FRONTEND_BRANCH`、
