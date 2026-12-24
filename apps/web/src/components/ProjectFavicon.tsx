@@ -17,21 +17,13 @@ import { ProjectMonogram } from "./ProjectMonogram";
 import { observeIntersection } from "~/lib/observeIntersection";
 import { cn } from "~/lib/utils";
 
-// No project 的服务端默认图标是 message-square-dashed，前端显示成 inbox。
-const LUCIDE_PROJECT_ICON_ALIASES: Readonly<Record<string, string>> = {
-  "message-square-dashed": "inbox",
-};
-
 // All lucide icons load as one chunk, only once a project uses a lucide override.
 const LucideProjectIcon = lazy(() =>
   import("../lib/lucideIconByName").then(({ lucideIconByName }) => ({
     default: function LucideProjectIcon(props: { name: string; className: string }) {
-      return createElement(
-        lucideIconByName(LUCIDE_PROJECT_ICON_ALIASES[props.name] ?? props.name) ?? FolderCodeIcon,
-        {
-          className: props.className,
-        },
-      );
+      return createElement(lucideIconByName(props.name) ?? FolderCodeIcon, {
+        className: props.className,
+      });
     },
   })),
 );
