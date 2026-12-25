@@ -93,6 +93,21 @@ if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then
   fi
 fi
 
+# 远端基底严格更新且本地所有提交标题都已在远端出现时，视为旧基底重复提交。
+local_commits_covered_by() {
+  local remote_sha="$1"
+  local local_base remote_base missing
+  local_base=$(git describe --tags --match 'v*' --abbrev=0 HEAD 2>/dev/null || true)
+  remote_base=$(git describe --tags --match 'v*' --abbrev=0 "$remote_sha" 2>/dev/null || true)
+  [ -n "$local_base" ] && [ -n "$remote_base" ] || return 1
+  [ "$local_base" != "$remote_base" ] || return 1
+  git merge-base --is-ancestor "$local_base" "$remote_base" || return 1
+  missing=$(LC_ALL=C comm -23 \
+    <(git log --format=%s "${local_base}..HEAD" | LC_ALL=C sort -u) \
+    <(git log --format=%s "${remote_base}..${remote_sha}" | LC_ALL=C sort -u))
+  [ -z "$missing" ]
+}
+
 # 先拉取其他电脑推到远端的自定义提交，复用它们已经解决过的冲突。
 sync_remote_branch() {
   local remotes=()
@@ -119,6 +134,12 @@ sync_remote_branch() {
     fi
     log "syncing custom branch from $remote/$BRANCH ($(git rev-parse --short "$sha"))"
     if ! git rebase --empty=drop -q "$sha"; then
+      git rebase --abort >/dev/null 2>&1 || true
+      if local_commits_covered_by "$sha"; then
+        log "remote $remote/$BRANCH has newer base and covers local commit subjects; resetting from $(git rev-parse --short HEAD) to $(git rev-parse --short "$sha")"
+        git reset --hard -q "$sha"
+        return 0
+      fi
       log "rebase onto $remote/$BRANCH failed"
       return 1
     fi
