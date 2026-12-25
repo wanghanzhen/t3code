@@ -69,7 +69,7 @@ if [ -f "$MARKER" ] && [ "$(cat "$MARKER" 2>/dev/null)" = "$TAG" ]; then
   exit 0
 fi
 log "installed app version $VERSION, syncing to $TAG"
-notify "检测到新版本 $VERSION，开始同步"
+notify "检测到新版本 ${VERSION}，开始同步"
 
 CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)
 if [ "$CURRENT_BRANCH" != "$BRANCH" ]; then
@@ -88,7 +88,7 @@ if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then
   if ! git fetch origin "refs/tags/$TAG:refs/tags/$TAG" >/dev/null 2>&1 \
     && ! (git remote get-url upstream >/dev/null 2>&1 && git fetch upstream "refs/tags/$TAG:refs/tags/$TAG" >/dev/null 2>&1); then
     log "tag $TAG not available yet"
-    notify "未找到标签 $TAG，稍后重试"
+    notify "未找到标签 ${TAG}，稍后重试"
     exit 0
   fi
 fi
