@@ -93,25 +93,26 @@ if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then
   fi
 fi
 
-# 远端基底严格更新且本地所有提交标题都已在远端出现时，视为旧基底重复提交。
-local_commits_covered_by() {
-  local remote_sha="$1"
-  local local_base remote_base missing
-  local_base=$(git describe --tags --match 'v*' --abbrev=0 HEAD 2>/dev/null || true)
-  remote_base=$(git describe --tags --match 'v*' --abbrev=0 "$remote_sha" 2>/dev/null || true)
-  [ -n "$local_base" ] && [ -n "$remote_base" ] || return 1
-  [ "$local_base" != "$remote_base" ] || return 1
-  git merge-base --is-ancestor "$local_base" "$remote_base" || return 1
+# 源分支基底严格早于目标分支基底，且源分支相对自身基底的所有提交标题都已在目标分支出现时，视为旧基底重复提交。
+commits_covered_by() {
+  local src_sha="$1"
+  local dst_sha="$2"
+  local src_base dst_base missing
+  src_base=$(git describe --tags --match 'v*' --abbrev=0 "$src_sha" 2>/dev/null || true)
+  dst_base=$(git describe --tags --match 'v*' --abbrev=0 "$dst_sha" 2>/dev/null || true)
+  [ -n "$src_base" ] && [ -n "$dst_base" ] || return 1
+  [ "$src_base" != "$dst_base" ] || return 1
+  git merge-base --is-ancestor "$src_base" "$dst_base" || return 1
   missing=$(LC_ALL=C comm -23 \
-    <(git log --format=%s "${local_base}..HEAD" | LC_ALL=C sort -u) \
-    <(git log --format=%s "${remote_base}..${remote_sha}" | LC_ALL=C sort -u))
+    <(git log --format=%s "${src_base}..${src_sha}" | LC_ALL=C sort -u) \
+    <(git log --format=%s "${dst_base}..${dst_sha}" | LC_ALL=C sort -u))
   [ -z "$missing" ]
 }
 
 # 先拉取其他电脑推到远端的自定义提交，复用它们已经解决过的冲突。
 sync_remote_branch() {
   local remotes=()
-  local configured remote sha
+  local configured remote sha local_base remote_base
   configured=$(git config "branch.$BRANCH.remote" 2>/dev/null || true)
   if [ -n "$configured" ] && [ "$configured" != "." ]; then
     remotes+=("$configured")
@@ -132,14 +133,29 @@ sync_remote_branch() {
       log "custom branch already includes $remote/$BRANCH ($(git rev-parse --short "$sha"))"
       return 0
     fi
-    log "syncing custom branch from $remote/$BRANCH ($(git rev-parse --short "$sha"))"
-    if ! git rebase --empty=drop -q "$sha"; then
+    if git merge-base --is-ancestor HEAD "$sha"; then
+      log "fast-forwarding custom branch to $remote/$BRANCH ($(git rev-parse --short "$sha"))"
+      git reset --hard -q "$sha"
+      return 0
+    fi
+    if commits_covered_by "$sha" HEAD; then
+      log "local branch has newer base and already covers $remote/$BRANCH ($(git rev-parse --short "$sha")); keeping local commits"
+      return 0
+    fi
+    if commits_covered_by HEAD "$sha"; then
+      log "remote $remote/$BRANCH has newer base and covers local commit subjects; resetting from $(git rev-parse --short HEAD) to $(git rev-parse --short "$sha")"
+      git reset --hard -q "$sha"
+      return 0
+    fi
+    local_base=$(git describe --tags --match 'v*' --abbrev=0 HEAD 2>/dev/null || true)
+    remote_base=$(git describe --tags --match 'v*' --abbrev=0 "$sha" 2>/dev/null || true)
+    if [ -z "$local_base" ] || [ -z "$remote_base" ]; then
+      log "could not determine base tags for local/remote $remote/$BRANCH; aborting remote sync"
+      return 1
+    fi
+    log "syncing custom branch from $remote/$BRANCH ($(git rev-parse --short "$sha")) using --onto from $local_base"
+    if ! git rebase --empty=drop -q --onto "$sha" "$local_base"; then
       git rebase --abort >/dev/null 2>&1 || true
-      if local_commits_covered_by "$sha"; then
-        log "remote $remote/$BRANCH has newer base and covers local commit subjects; resetting from $(git rev-parse --short HEAD) to $(git rev-parse --short "$sha")"
-        git reset --hard -q "$sha"
-        return 0
-      fi
       log "rebase onto $remote/$BRANCH failed"
       return 1
     fi
